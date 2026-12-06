@@ -517,9 +517,17 @@ function menu() {
    <div style="display:grid;gap:8px">
    <button class="btn wide" data-act="pdf">Gerar PDF (imprimir / salvar)</button>
    ${edita() ? `<button class="btn wide" data-act="exportar">Exportar backup (JSON)</button>
-   <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept="application/json,.json" class="hide">` : ''}
+   <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept="application/json,.json" class="hide">
+   <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button><input type="file" id="lst" accept="application/json,.json" class="hide">` : ''}
    ${'Notification' in window ? `<button class="btn wide" data-act="notif">${Notification.permission === 'granted' ? 'Avisos do celular ativados' : 'Ativar avisos no celular'}</button>` : ''}
    <button class="btn wide ghost" data-act="sair">Sair (${NOMES[me]})</button></div>`);
+  const lst = $('#lst'); if (lst) lst.onchange = async () => {
+    const f = lst.files[0]; if (!f) return;
+    try { const novas = lerIniciais(JSON.parse(await f.text())), ja = new Set(D.dividas.map(d => d.credor.toLowerCase()));
+      const add = novas.filter(d => !ja.has(d.credor.toLowerCase())); D.dividas.push(...add); save(); fechar(); render();
+      toast(add.length ? add.length + ' dívidas carregadas.' : 'Essas dívidas já estavam cadastradas.'); }
+    catch (e) { toast('Não consegui ler esse arquivo. Confira se é o juntas-dados-iniciais.json.'); }
+  };
   const imp = $('#imp'); if (imp) imp.onchange = async () => {
     const f = imp.files[0]; if (!f) return;
     try { const x = JSON.parse(await f.text()); if (!x || !Array.isArray(x.dividas) || !x.usuarios) throw 0; D = x; migrar(); save(); fechar(); render(); toast('Backup importado'); }
@@ -593,7 +601,7 @@ document.addEventListener('click', e => {
   if (a) {
     const act = a.dataset.act;
     if (act === 'fechar') fechar(); else if (act === 'menu') menu(); else if (act === 'aperto') aperto(); else if (act === 'nova') novaDivida();
-    else if (act === 'sair') sair(); else if (act === 'salvar-ck' && CK && CK.contou && CK.emprestimo !== null) salvarCk(); else if (act === 'editar-ck') { const c = ckDe(segundaDe(todayISO())); CK = {contou: c.contou, emprestimo: c.emprestimo, humor: c.humor}; render(); } else if (act === 'exportar') exportar(); else if (act === 'importar') $('#imp').click(); else if (act === 'pdf') pdf();
+    else if (act === 'sair') sair(); else if (act === 'salvar-ck' && CK && CK.contou && CK.emprestimo !== null) salvarCk(); else if (act === 'editar-ck') { const c = ckDe(segundaDe(todayISO())); CK = {contou: c.contou, emprestimo: c.emprestimo, humor: c.humor}; render(); } else if (act === 'exportar') exportar(); else if (act === 'importar') $('#imp').click(); else if (act === 'lista') $('#lst').click(); else if (act === 'pdf') pdf();
     else if (act === 'notif') Notification.requestPermission().then(() => { menu(); lembretesSistema(); });
     else if (act === 'apagar' && edita()) {
       const i = D.dividas.findIndex(d => d.id === a.dataset.id); if (i < 0) return; const [dv] = D.dividas.splice(i, 1);
