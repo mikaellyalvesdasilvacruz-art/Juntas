@@ -143,7 +143,9 @@ function lembretes() {
   const l = todos().filter(i => !i.pago && diff(i.date) >= 0 && diff(i.date) <= 3);
   const cs = edita() ? consultas().filter(c => c.status === 'marcada' && [0, 1].includes(diff(c.date))) : [];
   const lh = D.lembretes.filter(x => visivel(x) && !x.feito && x.data && diff(x.data) <= 0);
-  const extra = lh.length ? `<li><button class="lnk" data-v2="lembretes">${lh.length === 1 ? '1 lembrete' : lh.length + ' lembretes'} para hoje</button></li>` : '';
+  const m0 = todayISO().slice(0, 7), cf = edita() ? D.orcamento.fixas.filter(x => x.dia && !(x.pagos && x.pagos[m0])).map(x => ({x, n: diff(m0 + '-' + pad(Math.min(x.dia, new Date(+m0.slice(0, 4), +m0.slice(5), 0).getDate())))})).filter(o => o.n >= 0 && o.n <= 3) : [];
+  const extraC = cf.map(o => `<li>${o.n === 0 ? '<b>Hoje</b>' : o.n === 1 ? 'Amanhã' : 'Em ' + o.n + ' dias'}: ${esc(o.x.nome)} · <span class="num">${brl(o.x.valor)}</span></li>`).join('');
+  const extra = extraC + (lh.length ? `<li><button class="lnk" data-v2="lembretes">${lh.length === 1 ? '1 lembrete' : lh.length + ' lembretes'} para hoje</button></li>` : '');
   if (!l.length && !cs.length) return extra ? `<div class="remind"><b>Para hoje</b><ul>${extra}</ul></div>` : '';
   if (!l.length) return `<div class="remind"><b>Cuidado com você</b><ul>${cs.map(c => `<li>${esc(cTxt(c))}</li>`).join('')}${extra}</ul></div>`;
   return `<div class="remind"><b>Lembrete com carinho</b><ul>${l.map(i => `<li>${diff(i.date) === 0 ? '<b>Hoje</b>' : diff(i.date) === 1 ? 'Amanhã' : 'Em ' + diff(i.date) + ' dias'}: ${esc(i.dv.credor)} · <span class="num">${brl(i.valor)}</span></li>`).join('')}${cs.map(c => `<li>${esc(cTxt(c))}</li>`).join('')}${extra}</ul></div>`;
@@ -231,9 +233,17 @@ function orc(m) {
 }
 function linha(l, v, neg, cls = '') { return `<div class="ol ${cls}"><span>${l}</span><b class="num">${neg && v ? '− ' : ''}${brl(v)}</b></div>`; }
 function lista(tipo, titulo, vazio) {
-  const l = D.orcamento[tipo];
+  const l = D.orcamento[tipo], fx = tipo === 'fixas';
+  const ord = fx ? l.slice().sort((x, y) => (x.dia || 99) - (y.dia || 99)) : l;
+  const pagas = fx ? l.filter(x => x.pagos && x.pagos[mes]) : [];
+  const linha = x => {
+    const pg = fx && x.pagos && x.pagos[mes], sub = fx ? [x.dia ? 'vence dia ' + x.dia : '', pg ? 'paga' : ''].filter(Boolean).join(' · ') : '';
+    return `<div class="lb">${fx ? `<button class="ck" data-fxok="${esc(x.id)}" aria-pressed="${!!pg}" aria-label="${pg ? 'Desmarcar' : 'Marcar como paga'}: ${esc(x.nome)}" ${edita() ? '' : 'disabled'}>${pg ? '✓' : ''}</button>` : ''}
+     <div class="m ${edita() ? 'tap' : ''}" ${edita() ? `data-oi="${tipo}|${esc(x.id)}" role="button" tabindex="0"` : ''}><div>${esc(x.nome)}</div>${sub ? `<div class="lbl">${sub}</div>` : ''}</div><b class="num">${brl(x.valor)}</b></div>`;
+  };
   return `<div class="card"><div class="row"><h2>${titulo}</h2><b class="num">${brl(soma(l))}</b></div>
-   ${l.map(x => `<div class="parc ${edita() ? 'tap' : ''}" ${edita() ? `data-oi="${tipo}|${esc(x.id)}" role="button" tabindex="0"` : ''}><div class="m">${esc(x.nome)}</div><b class="num">${brl(x.valor)}</b></div>`).join('') || `<p class="lbl" style="margin:0">${vazio}</p>`}
+   ${fx && l.length ? `<p class="lbl" style="margin:-4px 0 4px">${pagas.length === l.length ? 'Todas pagas em ' + esc(nomeMes(mes).toLowerCase()) + '. Que alívio!' : `Pagas em ${esc(nomeMes(mes).split(' ')[0].toLowerCase())}: ${pagas.length} de ${l.length} · ${brl(soma(pagas))}`}</p>` : ''}
+   ${ord.map(linha).join('') || `<p class="lbl" style="margin:0">${vazio}</p>`}
    ${edita() ? `<form class="in2" data-add="${tipo}"><input name="n" placeholder="${tipo === 'rendas' ? 'Ex.: Salário' : 'Ex.: Aluguel'}" maxlength="40" required aria-label="Nome"><input name="v" inputmode="decimal" placeholder="R$" required aria-label="Valor" style="max-width:110px"><button class="btn pri" aria-label="Adicionar">+</button></form>` : ''}</div>`;
 }
 function telaOrcamento() {
@@ -262,8 +272,9 @@ function itemOrc(ref) {
   const [tipo, id] = ref.split('|'), x = D.orcamento[tipo].find(y => y.id === id); if (!x) return;
   abrir(topo(tipo === 'rendas' ? 'Renda' : 'Conta fixa') + `<form id="of"><label for="on">Nome</label><input id="on" maxlength="40" value="${esc(x.nome)}" required>
    <label for="ov">Valor por mês (R$)</label><input id="ov" inputmode="decimal" value="${String(x.valor).replace('.', ',')}" required>
+   ${tipo === 'fixas' ? `<label for="odia">Vence todo dia (opcional)</label><input id="odia" type="number" min="1" max="31" inputmode="numeric" value="${x.dia || ''}">` : ''}
    <div class="acts"><button type="button" class="btn danger" id="odel">Excluir</button><button class="btn pri">Salvar</button></div></form>`);
-  $('#of').onsubmit = e => { e.preventDefault(); x.nome = $('#on').value.trim() || x.nome; x.valor = parseBRL($('#ov').value); save(); fechar(); render(); };
+  $('#of').onsubmit = e => { e.preventDefault(); x.nome = $('#on').value.trim() || x.nome; x.valor = parseBRL($('#ov').value); if ($('#odia')) { const d = Math.round(+$('#odia').value); x.dia = d >= 1 && d <= 31 ? d : null; } save(); fechar(); render(); };
   $('#odel').onclick = () => { const l = D.orcamento[tipo], i = l.indexOf(x); l.splice(i, 1); save(); fechar(); render(); toast(`${x.nome} excluída`, () => { l.splice(i, 0, x); save(); render(); }); };
 }
 function semanaSheet(s) {
@@ -624,9 +635,19 @@ function menu() {
    <button class="btn wide" data-act="pdf">Gerar PDF (imprimir / salvar)</button>
    ${edita() ? `<button class="btn wide" data-act="exportar">Exportar backup (JSON)</button>
    <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept="application/json,.json" class="hide">
-   <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button><input type="file" id="lst" accept="application/json,.json" class="hide">` : ''}
+   <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button>
+   <button class="btn wide" data-act="contas">Importar contas</button><input type="file" id="cts" accept="application/json,.json" class="hide"><input type="file" id="lst" accept="application/json,.json" class="hide">` : ''}
    ${'Notification' in window ? `<button class="btn wide" data-act="notif">${Notification.permission === 'granted' ? 'Avisos do celular ativados' : 'Ativar avisos no celular'}</button>` : ''}
    <button class="btn wide ghost" data-act="sair">Sair (${NOMES[me]})</button></div>`);
+  const cts = $('#cts'); if (cts) cts.onchange = async () => {
+    const f = cts.files[0]; if (!f) return;
+    try { const x = JSON.parse(await f.text()); if (!x || x.tipo !== 'juntas-contas' || !Array.isArray(x.fixas)) throw 0;
+      const ja = new Set(D.orcamento.fixas.map(c => c.nome.toLowerCase())), m0 = todayISO().slice(0, 7);
+      const add = x.fixas.filter(c => c && c.nome && !ja.has(String(c.nome).toLowerCase())).slice(0, 100).map(c => ({id: uid(), nome: String(c.nome).slice(0, 40), valor: Number(c.valor) || 0, dia: c.dia >= 1 && c.dia <= 31 ? Math.round(c.dia) : null, pagos: c.paga ? {[x.mes || m0]: Date.now()} : {}}));
+      D.orcamento.fixas.push(...add); save(); fechar(); view = 'orcamento'; mes = x.mes || m0; render(); scrollTo(0, 0);
+      toast(add.length ? add.length + ' contas importadas. Confira os valores.' : 'Essas contas já estavam cadastradas.'); }
+    catch (e) { toast('Não consegui ler esse arquivo de contas.'); }
+  };
   const lst = $('#lst'); if (lst) lst.onchange = async () => {
     const f = lst.files[0]; if (!f) return;
     try { const novas = lerIniciais(JSON.parse(await f.text())), ja = new Set(D.dividas.map(d => d.credor.toLowerCase()));
@@ -705,6 +726,7 @@ document.addEventListener('click', e => {
   const tr = t.closest('[data-tr]'); if (tr && edita()) { marcarTrat(tr.dataset.tr); return; }
   const trx = t.closest('[data-trx]'); if (trx && edita()) { editarTrat(trx.dataset.trx); return; }
   const ms = t.closest('[data-mes]'); if (ms) { mes = addMonths(mes + '-01', +ms.dataset.mes).slice(0, 7); render(); return; }
+  const fk = t.closest('[data-fxok]'); if (fk && edita()) { const x = D.orcamento.fixas.find(y => y.id === fk.dataset.fxok); if (!x) return; x.pagos ||= {}; const era = x.pagos[mes]; if (era) delete x.pagos[mes]; else x.pagos[mes] = Date.now(); save(); render(); toast(era ? x.nome + ': desmarcada' : x.nome + ': paga. Mais uma!', () => { if (era) x.pagos[mes] = era; else delete x.pagos[mes]; save(); render(); }); return; }
   const oi = t.closest('[data-oi]'); if (oi && edita()) { itemOrc(oi.dataset.oi); return; }
   const sm = t.closest('[data-sem]'); if (sm && edita()) { semanaSheet(sm.dataset.sem); return; }
   const f = t.closest('[data-f]'); if (f) { filtro = f.dataset.f; render(); return; }
@@ -713,7 +735,7 @@ document.addEventListener('click', e => {
   if (a) {
     const act = a.dataset.act;
     if (act === 'fechar') fechar(); else if (act === 'menu') menu(); else if (act === 'aperto') aperto(); else if (act === 'nova') novaDivida(); else if (act === 'novo-lb') formLb(null);
-    else if (act === 'sair') sair(); else if (act === 'salvar-ck' && CK && CK.contou && CK.emprestimo !== null) salvarCk(); else if (act === 'editar-ck') { const c = ckDe(segundaDe(todayISO())); CK = {contou: c.contou, emprestimo: c.emprestimo, humor: c.humor}; render(); } else if (act === 'exportar') exportar(); else if (act === 'importar') $('#imp').click(); else if (act === 'lista') $('#lst').click(); else if (act === 'pdf') pdf();
+    else if (act === 'sair') sair(); else if (act === 'salvar-ck' && CK && CK.contou && CK.emprestimo !== null) salvarCk(); else if (act === 'editar-ck') { const c = ckDe(segundaDe(todayISO())); CK = {contou: c.contou, emprestimo: c.emprestimo, humor: c.humor}; render(); } else if (act === 'exportar') exportar(); else if (act === 'importar') $('#imp').click(); else if (act === 'lista') $('#lst').click(); else if (act === 'contas') $('#cts').click(); else if (act === 'pdf') pdf();
     else if (act === 'notif') Notification.requestPermission().then(() => { menu(); lembretesSistema(); });
     else if (act === 'apagar' && edita()) {
       const i = D.dividas.findIndex(d => d.id === a.dataset.id); if (i < 0) return; const [dv] = D.dividas.splice(i, 1);
