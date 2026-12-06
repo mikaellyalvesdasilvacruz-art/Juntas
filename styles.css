@@ -135,6 +135,21 @@ nav button{font-size:12px}
 .marcos li span:first-child{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-size:14px;font-weight:700}
 .marcos li.ok{color:var(--ink);font-weight:600}.marcos li.ok span:first-child{background:var(--ok);border-color:var(--ok);color:#fff}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.tb{display:flex;gap:2px;flex:none}
+.bell{position:relative}.bell svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8}.bell .badge{top:4px;left:24px}
+.lbs{padding:4px 14px}
+.lb{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.lb:last-child{border-bottom:0}
+.lb .m{flex:1;min-height:44px;display:flex;flex-direction:column;justify-content:center}.lb .m div:first-child{font-weight:600}
+.ck{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid var(--mute);background:none;cursor:pointer;color:#fff;font-weight:800;display:grid;place-items:center;padding:0}
+.ck:disabled{opacity:.4;cursor:default}
+.ck[aria-pressed=true]{background:var(--ok);border-color:var(--ok)}
+.lb.feito .m div:first-child{text-decoration:line-through;color:var(--mute)}
+.it2{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);font-size:16px;margin:0;cursor:pointer}
+.it2 input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--ok)}
+.wrapc{flex-wrap:wrap;overflow:visible}
+.lnk{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
+.gc{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+.add.solo{bottom:calc(env(safe-area-inset-bottom) + 80px)}
 .hide{display:none!important}
 .print-only{display:none}
 @media(prefers-reduced-motion:reduce){.breath{animation:none}.bar i{transition:none}}
