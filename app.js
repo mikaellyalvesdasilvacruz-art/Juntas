@@ -96,15 +96,18 @@ function telaLogin(primeira) {
   $('#app').innerHTML = nmH(`<div class="login"><div class="box">
    <div class="logo"><svg width="36" height="36" viewBox="0 0 36 36"><circle cx="14" cy="18" r="9" fill="none" stroke="#e2694f" stroke-width="3"/><circle cx="22" cy="18" r="9" fill="none" stroke="#fff" stroke-width="3"/></svg></div>
    <h1 class="hello">${primeira ? 'Bem-vindas ao Juntas' : 'Que bom te ver'}</h1>
-   <p class="sub">${primeira ? 'Antes de começar, criem uma senha para cada uma. Os dados ficam só neste aparelho.' : 'Quem está entrando?'}</p>
+   <p class="sub">${primeira ? 'Antes de começar, criem uma senha para cada uma. Os dados ficam só neste aparelho.' : D.modo === 'ac' ? 'Este celular acompanha o que a ⟨A⟩ compartilha.' : 'Quem está entrando?'}</p>
    <form id="lf">
    ${primeira ? `<div class="two"><div><label for="na">Quem registra e edita</label><input id="na" maxlength="20" required autocomplete="off"></div><div><label for="pm">Senha</label><input id="pm" type="password" autocomplete="new-password" minlength="4" required></div></div>
      <div class="two"><div><label for="nb">Quem acompanha</label><input id="nb" maxlength="20" required autocomplete="off"></div><div><label for="pj">Senha</label><input id="pj" type="password" autocomplete="new-password" minlength="4" required></div></div>
      <p class="lbl">A primeira pessoa registra e edita. A segunda acompanha tudo que é compartilhado, sem editar.</p>`
-   : `<div class="who"><button type="button" data-q="ed" aria-pressed="${quem === 'ed'}">⟨A⟩<small>registra e edita</small></button><button type="button" data-q="ac" aria-pressed="${quem === 'ac'}">⟨B⟩<small>acompanha</small></button></div>
+   : D.modo === 'ac' ? `<input type="hidden" id="soac"><label for="pw">Senha da ⟨B⟩</label><input id="pw" type="password" autocomplete="current-password" required>` : `<div class="who"><button type="button" data-q="ed" aria-pressed="${quem === 'ed'}">⟨A⟩<small>registra e edita</small></button><button type="button" data-q="ac" aria-pressed="${quem === 'ac'}">⟨B⟩<small>acompanha</small></button></div>
      <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>`}
    <div class="err" id="err"></div>
-   <button class="btn pri wide">${primeira ? 'Criar e começar' : 'Entrar'}</button></form></div></div>`);
+   <button class="btn pri wide">${primeira ? 'Criar e começar' : 'Entrar'}</button></form>
+   ${primeira ? `<div class="pac"><p class="lbl">Este celular é de quem acompanha? Abra o pacote que a outra pessoa mandou.</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><input type="file" id="pac" accept="application/json,.json" class="hide"></div>` : ''}</div></div>`);
+  if (primeira) { $('#abrirpac').onclick = () => $('#pac').click(); $('#pac').onchange = async () => { const f = $('#pac').files[0]; if (!f) return; try { receberPacote(JSON.parse(await f.text())); telaLogin(false); $('#pw').focus(); } catch (e) { $('#err').textContent = 'Esse arquivo não é um pacote do Juntas. Peça para gerar de novo em ⋯ → Enviar para quem acompanha.'; } }; }
+  if (D && D.modo === 'ac') quem = 'ac';
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quem = b.dataset.q; telaLogin(false); $('#pw').focus(); });
   $('#lf').onsubmit = async e => {
     e.preventDefault();
@@ -128,7 +131,8 @@ function telaInicial() {
   $('#carregar').onclick = () => $('#ini').click();
   $('#ini').onchange = async () => {
     const f = $('#ini').files[0]; if (!f) return;
-    try { const x = JSON.parse(await f.text()); if (x && Array.isArray(x.dividas) && x.usuarios) { $('#err').textContent = 'Esse arquivo é um backup completo. Use “Importar backup” no menu depois de entrar.'; return; }
+    try { const x = JSON.parse(await f.text()); if (x && x.tipo === 'juntas-pacote') { $('#err').textContent = 'Esse é o pacote de quem acompanha. Ele se abre no celular dela.'; return; }
+      if (x && Array.isArray(x.dividas) && x.usuarios) { $('#err').textContent = 'Esse arquivo é um backup completo. Use “Importar backup” no menu depois de entrar.'; return; }
       D.dividas = lerIniciais(x); save(); entrar('ed'); toast(D.dividas.length + ' dívidas carregadas. Agora é um passo de cada vez.'); }
     catch (e) { $('#err').textContent = 'Não consegui ler esse arquivo. Confira se é o juntas-dados-iniciais.json.'; }
   };
@@ -637,8 +641,12 @@ function menu() {
    <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept="application/json,.json" class="hide">
    <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button>
    <button class="btn wide" data-act="contas">Importar contas</button><input type="file" id="cts" accept="application/json,.json" class="hide"><input type="file" id="lst" accept="application/json,.json" class="hide">` : ''}
+   ${edita() ? `<button class="btn wide" data-act="pacote">Enviar para a ⟨B⟩ (atualizar o celular dela)</button>` : D.modo === 'ac' ? `<button class="btn wide" data-act="atualizar">Atualizar com pacote novo</button><input type="file" id="pac2" accept="application/json,.json" class="hide">` : ''}
    ${'Notification' in window ? `<button class="btn wide" data-act="notif">${Notification.permission === 'granted' ? 'Avisos do celular ativados' : 'Ativar avisos no celular'}</button>` : ''}
    <button class="btn wide ghost" data-act="sair">Sair (${NOMES[me]})</button></div>`);
+  const pac2 = $('#pac2'); if (pac2) pac2.onchange = async () => { const f = pac2.files[0]; if (!f) return;
+    try { const x = JSON.parse(await f.text()); if (!x || x.tipo !== 'juntas-pacote') throw 0; if (D.geradoEm && x.geradoEm < D.geradoEm) { toast('Esse pacote é mais antigo que o que já está aqui.'); return; } receberPacote(x); fechar(); render(); toast('Atualizado com os dados de ' + br(iso(new Date(x.geradoEm)))); }
+    catch (e) { toast('Esse arquivo não é um pacote do Juntas.'); } };
   const cts = $('#cts'); if (cts) cts.onchange = async () => {
     const f = cts.files[0]; if (!f) return;
     try { const x = JSON.parse(await f.text()); if (!x || x.tipo !== 'juntas-contas' || !Array.isArray(x.fixas)) throw 0;
@@ -657,7 +665,7 @@ function menu() {
   };
   const imp = $('#imp'); if (imp) imp.onchange = async () => {
     const f = imp.files[0]; if (!f) return;
-    try { const x = JSON.parse(await f.text()); if (!x || !Array.isArray(x.dividas) || !x.usuarios) throw 0; D = x; migrar(); save(); fechar(); render(); toast('Backup importado'); }
+    try { const x = JSON.parse(await f.text()); if (!x || x.tipo === 'juntas-pacote' || !Array.isArray(x.dividas) || !x.usuarios) throw 0; D = x; migrar(); save(); fechar(); render(); toast('Backup importado'); }
     catch (e) { toast('Esse arquivo não parece um backup do Juntas.'); }
   };
 }
@@ -665,6 +673,26 @@ function exportar() {
   const blob = new Blob([JSON.stringify(D, null, 2)], {type: 'application/json'}), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'juntas-backup-' + todayISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('Backup salvo nos downloads');
+}
+/* ---------- pacote para quem acompanha: só o que ela pode ver, sem a senha de quem edita ---------- */
+function pacote() {
+  const sh = D.tratamento.compartilhar, agoraTs = agora();
+  const cons = sh === 'nada' ? [] : D.tratamento.consultas.filter(c => c.status === 'fui' || (sh === 'datas' && c.status === 'marcada' && quando(c) > agoraTs))
+    .map(c => sh === 'datas' ? {id: c.id, tipo: c.tipo, date: c.date, hora: c.hora || '', status: c.status} : {id: c.id, tipo: c.tipo, date: c.date, status: 'fui'});
+  const P = {tipo: 'juntas-pacote', versao: 1, geradoEm: Date.now(), modo: 'ac', nomes: D.nomes, usuarios: {ac: D.usuarios.ac}, criadoEm: D.criadoEm,
+    dividas: D.dividas, eventos: D.eventos, apertos: D.apertos, checkins: D.checkins, progresso: D.progresso,
+    orcamento: D.orcamento, pessoal: {semanal: 0, semanas: {}}, tratamento: {compartilhar: sh, consultas: cons},
+    lembretes: D.lembretes.filter(l => l.comp || l.dono === 'ac')};
+  fechar(); const nome = 'juntas-pacote-' + todayISO() + '.json', txt = JSON.stringify(P);
+  let file = null; try { file = new File([txt], nome, {type: 'application/json'}); } catch (e) {}
+  if (file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: 'Juntas'}).then(() => toast('Pacote enviado. No celular dela: ⋯ → Atualizar com pacote novo.')).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Pacote salvo nos downloads. Mande para ela pelo WhatsApp.');
+}
+function receberPacote(x) {
+  if (!x || x.tipo !== 'juntas-pacote' || !Array.isArray(x.dividas) || !x.usuarios || !x.usuarios.ac) throw 0;
+  const meus = D && D.modo === 'ac' ? D.lembretes.filter(l => l.dono === 'ac' && !x.lembretes.some(y => y.id === l.id)) : [], lido = D && D.lido ? D.lido.ac : 0;
+  D = x; delete D.tipo; D.lido = {ac: lido || 0}; migrar(); D.lembretes = [...(D.lembretes || []), ...meus]; save();
 }
 function pdf() {
   const t = totais(), ab = todos().filter(i => !i.pago);
@@ -736,7 +764,7 @@ document.addEventListener('click', e => {
     const act = a.dataset.act;
     if (act === 'fechar') fechar(); else if (act === 'menu') menu(); else if (act === 'aperto') aperto(); else if (act === 'nova') novaDivida(); else if (act === 'novo-lb') formLb(null);
     else if (act === 'sair') sair(); else if (act === 'salvar-ck' && CK && CK.contou && CK.emprestimo !== null) salvarCk(); else if (act === 'editar-ck') { const c = ckDe(segundaDe(todayISO())); CK = {contou: c.contou, emprestimo: c.emprestimo, humor: c.humor}; render(); } else if (act === 'exportar') exportar(); else if (act === 'importar') $('#imp').click(); else if (act === 'lista') $('#lst').click(); else if (act === 'contas') $('#cts').click(); else if (act === 'pdf') pdf();
-    else if (act === 'notif') Notification.requestPermission().then(() => { menu(); lembretesSistema(); });
+    else if (act === 'pacote') pacote(); else if (act === 'atualizar') $('#pac2').click(); else if (act === 'notif') Notification.requestPermission().then(() => { menu(); lembretesSistema(); });
     else if (act === 'apagar' && edita()) {
       const i = D.dividas.findIndex(d => d.id === a.dataset.id); if (i < 0) return; const [dv] = D.dividas.splice(i, 1);
       save(); fechar(); render(); toast(`${dv.credor} excluída`, () => { D.dividas.splice(i, 0, dv); save(); render(); });

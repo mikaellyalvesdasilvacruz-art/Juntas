@@ -160,3 +160,4 @@ nav button{font-size:12px}
  .print-only table{width:100%;border-collapse:collapse}.print-only td,.print-only th{border-bottom:1px solid #ccc;padding:5px 4px;text-align:left}
  .print-only .r{text-align:right}
 }
+.login .pac{margin-top:26px;padding-top:16px;border-top:1px solid rgba(127,127,127,.25)}.login .pac .lbl{margin:0 0 10px}
