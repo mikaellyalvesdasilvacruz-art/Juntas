@@ -30,8 +30,18 @@ const nmH = s => String(s).replaceAll('⟨A⟩', esc(nomeDe('ed'))).replaceAll('
 /* ---------- dados ---------- */
 let D = null, me = null, view = 'dividas', filtro = 'todas';
 function load() { try { D = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { D = null; } migrar(); }
-function migrar() { if (!D) return; D.orcamento ||= {rendas: [], fixas: []}; D.pessoal ||= {semanal: 0, semanas: {}}; D.eventos ||= []; D.apertos ||= []; D.lido ||= {}; D.checkins ||= []; D.tratamento ||= {consultas: [], compartilhar: 'contagem'}; D.progresso ||= {inicio: null}; D.lembretes ||= []; }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { toast('Não consegui salvar neste aparelho. Exporte um backup.'); } }
+function migrar() { if (!D) return; D.orcamento ||= {rendas: [], fixas: []}; D.pessoal ||= {semanal: 0, semanas: {}}; D.eventos ||= []; D.apertos ||= []; D.lido ||= {}; D.checkins ||= []; D.tratamento ||= {consultas: [], compartilhar: 'contagem'}; D.progresso ||= {inicio: null}; D.lembretes ||= []; D.apagados ||= {}; D.apertos.forEach(a => a.id ||= 'ap' + a.at); snap(); }
+const COLS = {dividas: () => D.dividas, rendas: () => D.orcamento.rendas, fixas: () => D.orcamento.fixas, lembretes: () => D.lembretes, eventos: () => D.eventos};
+let SNAP = {};
+const semEm = x => { const {em, ...o} = x; return JSON.stringify(o); };
+function snap() { SNAP = {}; if (D) for (const [c, f] of Object.entries(COLS)) for (const x of f()) SNAP[c + ':' + x.id] = semEm(x); }
+function carimbar() { // marca a hora de cada mudança, para juntar os dois celulares sem perder nada
+  const t = Date.now(), vistos = new Set(); D.apagados ||= {};
+  for (const [c, f] of Object.entries(COLS)) for (const x of f()) { x.id ||= uid(); const k = c + ':' + x.id; vistos.add(k); if (SNAP[k] !== semEm(x)) x.em = t; }
+  for (const k in SNAP) if (!vistos.has(k) && !k.startsWith('eventos:')) D.apagados[k] = t;
+  snap();
+}
+function save() { if (D) carimbar(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { toast('Não consegui salvar neste aparelho. Exporte um backup.'); } }
 
 function parcelas(valor, datas) { return datas.map(date => ({id: uid(), date, valor, pago: false, pagoEm: null})); }
 function lerIniciais(x) { // lista inicial de dívidas, carregada de um arquivo que fica só com vocês
@@ -96,17 +106,17 @@ function telaLogin(primeira) {
   $('#app').innerHTML = nmH(`<div class="login"><div class="box">
    <div class="logo"><svg width="36" height="36" viewBox="0 0 36 36"><circle cx="14" cy="18" r="9" fill="none" stroke="#e2694f" stroke-width="3"/><circle cx="22" cy="18" r="9" fill="none" stroke="#fff" stroke-width="3"/></svg></div>
    <h1 class="hello">${primeira ? 'Bem-vindas ao Juntas' : 'Que bom te ver'}</h1>
-   <p class="sub">${primeira ? 'Antes de começar, criem uma senha para cada uma. Os dados ficam só neste aparelho.' : D.modo === 'ac' ? 'Este celular acompanha o que a ⟨A⟩ compartilha.' : 'Quem está entrando?'}</p>
+   <p class="sub">${primeira ? 'Antes de começar, criem uma senha para cada uma. Os dados ficam só neste aparelho.' : D.modo === 'ac' ? 'Este é o celular da ⟨B⟩.' : 'Quem está entrando?'}</p>
    <form id="lf">
-   ${primeira ? `<div class="two"><div><label for="na">Quem registra e edita</label><input id="na" maxlength="20" required autocomplete="off"></div><div><label for="pm">Senha</label><input id="pm" type="password" autocomplete="new-password" minlength="4" required></div></div>
-     <div class="two"><div><label for="nb">Quem acompanha</label><input id="nb" maxlength="20" required autocomplete="off"></div><div><label for="pj">Senha</label><input id="pj" type="password" autocomplete="new-password" minlength="4" required></div></div>
-     <p class="lbl">A primeira pessoa registra e edita. A segunda acompanha tudo que é compartilhado, sem editar.</p>`
-   : D.modo === 'ac' ? `<input type="hidden" id="soac"><label for="pw">Senha da ⟨B⟩</label><input id="pw" type="password" autocomplete="current-password" required>` : `<div class="who"><button type="button" data-q="ed" aria-pressed="${quem === 'ed'}">⟨A⟩<small>registra e edita</small></button><button type="button" data-q="ac" aria-pressed="${quem === 'ac'}">⟨B⟩<small>acompanha</small></button></div>
+   ${primeira ? `<div class="two"><div><label for="na">Primeira pessoa</label><input id="na" maxlength="20" required autocomplete="off"></div><div><label for="pm">Senha</label><input id="pm" type="password" autocomplete="new-password" minlength="4" required></div></div>
+     <div class="two"><div><label for="nb">Segunda pessoa</label><input id="nb" maxlength="20" required autocomplete="off"></div><div><label for="pj">Senha</label><input id="pj" type="password" autocomplete="new-password" minlength="4" required></div></div>
+     <p class="lbl">As duas editam o que é compartilhado. Quantia pessoal, check-in e tratamento são só da primeira.</p>`
+   : D.modo === 'ac' ? `<input type="hidden" id="soac"><label for="pw">Senha da ⟨B⟩</label><input id="pw" type="password" autocomplete="current-password" required>` : `<div class="who"><button type="button" data-q="ed" aria-pressed="${quem === 'ed'}">⟨A⟩</button><button type="button" data-q="ac" aria-pressed="${quem === 'ac'}">⟨B⟩</button></div>
      <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>`}
    <div class="err" id="err"></div>
    <button class="btn pri wide">${primeira ? 'Criar e começar' : 'Entrar'}</button></form>
-   ${primeira ? `<div class="pac"><p class="lbl">Este celular é de quem acompanha? Abra o pacote que a outra pessoa mandou.</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><input type="file" id="pac" accept="application/json,.json" class="hide"></div>` : ''}</div></div>`);
-  if (primeira) { $('#abrirpac').onclick = () => $('#pac').click(); $('#pac').onchange = async () => { const f = $('#pac').files[0]; if (!f) return; try { receberPacote(JSON.parse(await f.text())); telaLogin(false); $('#pw').focus(); } catch (e) { $('#err').textContent = 'Esse arquivo não é um pacote do Juntas. Peça para gerar de novo em ⋯ → Enviar para quem acompanha.'; } }; }
+   ${primeira ? `<div class="pac"><p class="lbl">O Juntas já está no celular da outra pessoa? Abra o arquivo que ela mandou (⋯ → Enviar).</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><input type="file" id="pac" accept="application/json,.json" class="hide"></div>` : ''}</div></div>`);
+  if (primeira) { $('#abrirpac').onclick = () => $('#pac').click(); $('#pac').onchange = async () => { const f = $('#pac').files[0]; if (!f) return; try { D = null; receberPacote(JSON.parse(await f.text())); telaLogin(false); $('#pw').focus(); } catch (e) { $('#err').textContent = 'Esse arquivo não é o que veio da outra pessoa. Peça para ela gerar de novo em ⋯ → Enviar.'; } }; }
   if (D && D.modo === 'ac') quem = 'ac';
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quem = b.dataset.q; telaLogin(false); $('#pw').focus(); });
   $('#lf').onsubmit = async e => {
@@ -131,7 +141,7 @@ function telaInicial() {
   $('#carregar').onclick = () => $('#ini').click();
   $('#ini').onchange = async () => {
     const f = $('#ini').files[0]; if (!f) return;
-    try { const x = JSON.parse(await f.text()); if (x && x.tipo === 'juntas-pacote') { $('#err').textContent = 'Esse é o pacote de quem acompanha. Ele se abre no celular dela.'; return; }
+    try { const x = JSON.parse(await f.text()); if (x && x.tipo === 'juntas-pacote') { $('#err').textContent = 'Esse arquivo é para juntar os celulares. Use ⋯ → Receber, depois de entrar.'; return; }
       if (x && Array.isArray(x.dividas) && x.usuarios) { $('#err').textContent = 'Esse arquivo é um backup completo. Use “Importar backup” no menu depois de entrar.'; return; }
       D.dividas = lerIniciais(x); save(); entrar('ed'); toast(D.dividas.length + ' dívidas carregadas. Agora é um passo de cada vez.'); }
     catch (e) { $('#err').textContent = 'Não consegui ler esse arquivo. Confira se é o juntas-dados-iniciais.json.'; }
@@ -142,10 +152,11 @@ function entrar(u) { me = u; $('#toast').classList.remove('on'); try { sessionSt
 function sair() { me = null; try { sessionStorage.removeItem(SKEY); } catch (e) {} fechar(); telaLogin(false); }
 
 /* ---------- telas ---------- */
-const edita = () => me === 'ed';
+const edita = () => !!me; // as duas editam o que é compartilhado
+const eu = () => me === 'ed'; // o que é só da ⟨A⟩: quantia pessoal, check-in, tratamento, pausa
 function lembretes() {
   const l = todos().filter(i => !i.pago && diff(i.date) >= 0 && diff(i.date) <= 3);
-  const cs = edita() ? consultas().filter(c => c.status === 'marcada' && [0, 1].includes(diff(c.date))) : [];
+  const cs = eu() ? consultas().filter(c => c.status === 'marcada' && [0, 1].includes(diff(c.date))) : [];
   const lh = D.lembretes.filter(x => visivel(x) && !x.feito && x.data && diff(x.data) <= 0);
   const m0 = todayISO().slice(0, 7), cf = edita() ? D.orcamento.fixas.filter(x => x.dia && !(x.pagos && x.pagos[m0])).map(x => ({x, n: diff(m0 + '-' + pad(Math.min(x.dia, new Date(+m0.slice(0, 4), +m0.slice(5), 0).getDate())))})).filter(o => o.n >= 0 && o.n <= 3) : [];
   const extraC = cf.map(o => `<li>${o.n === 0 ? '<b>Hoje</b>' : o.n === 1 ? 'Amanhã' : 'Em ' + o.n + ' dias'}: ${esc(o.x.nome)} · <span class="num">${brl(o.x.valor)}</span></li>`).join('');
@@ -157,7 +168,7 @@ function lembretes() {
 function bannerPausa() {
   const a = pausaAtiva(); if (!a) return '';
   const h = Math.max(1, Math.ceil((a.at + 48 * 3600e3 - Date.now()) / 3600e3));
-  return edita()
+  return eu()
     ? `<div class="pause">Você está numa <b>pausa de 48 horas</b> desde ${esc(dataHora(a.at))}. Faltam cerca de ${h} h. Você não precisa decidir nada agora.</div>`
     : `<div class="pause">A ⟨A⟩ apertou <b>“Estou apertada”</b> em ${esc(dataHora(a.at))} e está numa pausa de 48 horas. Uma mensagem de apoio pode fazer diferença.</div>`;
 }
@@ -170,7 +181,7 @@ function telaDividas() {
   const lista = D.dividas.filter(dv => filtro === 'todas' || dv.tipo === filtro);
   const ordem = {atrasado: 0, pendente: 1, pago: 2};
   lista.sort((a, b) => ordem[status(a)] - ordem[status(b)] || ((proximo(a)?.date || '9') .localeCompare(proximo(b)?.date || '9')));
-  return cabecalho(`Oi, ${NOMES[me]}`, edita() ? 'Um passo de cada vez. Aqui está o mapa.' : 'Aqui está tudo que a ⟨A⟩ compartilha com você.') + segDiv() + bannerPausa() + lembretes() +
+  return cabecalho(`Oi, ${NOMES[me]}`, 'Um passo de cada vez. Aqui está o mapa.') + segDiv() + bannerPausa() + lembretes() +
   `<div class="card hero"><div class="lbl">Total que falta</div><div class="big num">${brl(t.devido)}</div>
    <div class="bar" role="img" aria-label="${Math.round(pct)}% pago"><i style="width:${pct}%"></i></div>
    <div class="lbl">${pct >= 1 ? Math.round(pct) + '% do caminho já percorrido' : 'O caminho começa no primeiro pagamento. Vocês já deram o passo de organizar.'}</div>
@@ -213,8 +224,8 @@ function telaAvisos() {
   const corte = corteAv, lista = D.eventos.filter(e => e.por !== me);
   const ic = {aperto: '♥', 'nova-divida': '+', pago: '✓', checkin: '✓'}, cls = {aperto: 'ev-aperto', 'nova-divida': 'nova', pago: 'pago', checkin: 'ck'};
   const h = lista.map(e => `<div class="ev ${cls[e.tipo] || ''} ${e.at > corte ? 'new' : ''}"><span class="ic" aria-hidden="true">${ic[e.tipo] || '•'}</span><div><div>${esc(e.texto)}</div><div class="lbl">${esc(dataHora(e.at))}</div></div></div>`).join('');
-  return cabecalho('Avisos', edita() ? 'O que a ⟨B⟩ fez por aqui.' : 'Tudo que a ⟨A⟩ registrou e quer que você saiba.') + bannerPausa() +
-   `<div class="card">${h || `<div class="empty">${edita() ? 'Nada por enquanto.' : 'Nenhum aviso novo. Quando a ⟨A⟩ registrar uma dívida nova, um pagamento ou um aperto, aparece aqui.'}</div>`}</div>` +
+  return cabecalho('Avisos', eu() ? 'O que a ⟨B⟩ fez por aqui.' : 'O que a ⟨A⟩ registrou e quer que você saiba.') + bannerPausa() +
+   `<div class="card">${h || `<div class="empty">${eu() ? 'Nada por enquanto.' : 'Nenhum aviso novo. Quando a ⟨A⟩ registrar uma dívida nova, um pagamento ou um aperto, aparece aqui.'}</div>`}</div>` +
    (D.apertos.length ? `<div class="card"><h2>Momentos de aperto registrados</h2>${D.apertos.map(a => `<div class="ev ev-aperto"><span class="ic">♥</span><div><div>${esc(dataHora(a.at))} · ${a.contou ? 'Já tinha contado para alguém' : 'Ainda não tinha contado'}</div>${a.nota ? `<div class="lbl">“${esc(a.nota)}”</div>` : ''}</div></div>`).join('')}<p class="lbl">Apertar o botão é um ato de cuidado. Cada registro aqui é uma pausa que deu certo.</p></div>` : '');
 }
 
@@ -251,7 +262,7 @@ function lista(tipo, titulo, vazio) {
    ${edita() ? `<form class="in2" data-add="${tipo}"><input name="n" placeholder="${tipo === 'rendas' ? 'Ex.: Salário' : 'Ex.: Aluguel'}" maxlength="40" required aria-label="Nome"><input name="v" inputmode="decimal" placeholder="R$" required aria-label="Valor" style="max-width:110px"><button class="btn pri" aria-label="Adicionar">+</button></form>` : ''}</div>`;
 }
 function telaOrcamento() {
-  const o = orc(mes), mk = edita(), sobra = mk ? o.sobra : o.antes, max = Math.max(o.renda, o.fixas + o.dividas + (mk ? o.pessoal : 0), 1);
+  const o = orc(mes), mk = eu(), sobra = mk ? o.sobra : o.antes, max = Math.max(o.renda, o.fixas + o.dividas + (mk ? o.pessoal : 0), 1);
   const w = v => Math.min(100, v / max * 100);
   const hoje = segundaDe(todayISO());
   return cabecalho('Orçamento', 'Quanto entra, quanto já tem destino e quanto sobra.') +
@@ -295,7 +306,7 @@ const HUMOR = ['', 'Muito difícil', 'Difícil', 'Mais ou menos', 'Bem', 'Muito 
 const CONTOU = {sim: 'Contei no mesmo dia', nao: 'Não contei no mesmo dia', nada: 'Não teve nada para contar'};
 let CK = null;
 const ckDe = w => D.checkins.find(c => c.semana === w);
-const pendenteCk = () => edita() && !ckDe(segundaDe(todayISO()));
+const pendenteCk = () => eu() && !ckDe(segundaDe(todayISO()));
 function semanasDesde() {
   const out = [], ini = segundaDe(iso(new Date(D.criadoEm || Date.now()))); let w = segundaDe(todayISO());
   for (let i = 0; i < 26 && w >= ini; i++, w = addDays(w, -7)) out.push(w);
@@ -316,7 +327,7 @@ function formCk() {
 }
 function pontos(n) { return `<span class="dots" aria-label="${n ? 'Humor ' + n + ' de 5, ' + HUMOR[n] : 'Humor não informado'}">${[1, 2, 3, 4, 5].map(i => `<i class="${n && i <= n ? 'on' : ''}"></i>`).join('')}</span>`; }
 function telaCheckin() {
-  const w = segundaDe(todayISO()), atual = ckDe(w), mk = edita(), ws = semanasDesde();
+  const w = segundaDe(todayISO()), atual = ckDe(w), mk = eu(), ws = semanasDesde();
   if (mk && (!atual || CK?.editando) && !CK) CK = {contou: atual?.contou || null, emprestimo: atual ? atual.emprestimo : null, humor: atual?.humor ?? null};
   const feitas = ws.filter(ckDe).length, comH = D.checkins.filter(c => c.humor).slice().sort((a, b) => a.semana.localeCompare(b.semana)).slice(-8);
   const tl = ws.map(s => { const c = ckDe(s); return `<li class="${c ? (c.emprestimo ? 'tl-emp' : 'tl-ok') : 'tl-vazio'}"><div class="lbl num">${br(s).slice(0, 5)} a ${fimSemana(s)}${s === w ? ' · esta semana' : ''}</div>
@@ -343,7 +354,7 @@ const agora = () => { const d = new Date(); return iso(d) + 'T' + pad(d.getHours
 const quando = c => c.date + 'T' + (c.hora || '23:59');
 const consultas = () => D.tratamento.consultas.slice().sort((a, b) => quando(a).localeCompare(quando(b)));
 const aConfirmar = () => consultas().filter(c => c.status === 'marcada' && quando(c) <= agora() && c.date <= todayISO());
-const pendTrat = () => edita() && aConfirmar().length > 0;
+const pendTrat = () => eu() && aConfirmar().length > 0;
 function cTxt(c) { const n = diff(c.date); return `${PROF[c.tipo]} · ${br(c.date)}${c.hora ? ' às ' + c.hora : ''}${n === 0 ? ' · hoje' : n === 1 ? ' · amanhã' : ''}`; }
 function telaCuidado() {
   const nP = pendenteCk(), nT = pendTrat();
@@ -354,7 +365,7 @@ function telaCuidado() {
 function mesSessoes(m) { const l = D.tratamento.consultas.filter(c => c.date.slice(0, 7) === m); return {fui: l.filter(c => c.status === 'fui').length, total: l.filter(c => c.status !== 'remarcada').length}; }
 function telaTrat() {
   const all = consultas(), m = todayISO().slice(0, 7), ms = mesSessoes(m), sh = D.tratamento.compartilhar;
-  if (!edita()) {
+  if (!eu()) {
     if (sh === 'nada') return `<div class="card"><h2>Tratamento</h2><p class="lbl" style="margin:0">A ⟨A⟩ escolheu manter o tratamento só para ela por enquanto. Tudo bem: esse espaço é dela.</p></div>`;
     const fui = all.filter(c => c.status === 'fui');
     return `<div class="card"><h2>Presença nas sessões</h2><div class="big num" style="font-size:40px">${ms.fui}</div><p class="lbl" style="margin:4px 0 0">${ms.fui === 1 ? 'sessão' : 'sessões'} em ${esc(nomeMes(m).toLowerCase())}. ${fui.length} no total desde o início.</p></div>
@@ -420,7 +431,7 @@ function telaProgresso() {
    `<div class="card hero"><div class="lbl">Dias sem empréstimo novo</div><div class="streak num">${dias}</div>
     <div class="quad" aria-hidden="true">${quad}</div><div class="lbl" style="margin-top:4px">Últimos 28 dias</div>
     <p class="lbl" style="margin:8px 0 0">${u.motivo === 'inicio' ? 'Contando desde que vocês começaram a usar o app, em ' + br(u.data) + '.' : u.motivo === 'escolhida' ? 'Contando desde ' + br(u.data) + '.' : 'Contando desde ' + br(u.data) + '. Recomeçar também é progresso, e contar foi um passo importante.'}</p>
-    ${edita() ? `<details style="margin-top:8px"><summary class="lbl" style="cursor:pointer;min-height:32px;color:inherit">Ajustar a data de início</summary><form id="pf" class="in2"><input id="pdi" type="date" max="${todayISO()}" value="${u.data}" aria-label="Data de início" style="color:var(--ink)"><button class="btn">Salvar</button></form>
+    ${eu() ? `<details style="margin-top:8px"><summary class="lbl" style="cursor:pointer;min-height:32px;color:inherit">Ajustar a data de início</summary><form id="pf" class="in2"><input id="pdi" type="date" max="${todayISO()}" value="${u.data}" aria-label="Data de início" style="color:var(--ink)"><button class="btn">Salvar</button></form>
       <p class="lbl" style="margin:6px 0 0">Se o último empréstimo foi antes de vocês começarem a usar o app, escolha aqui a data dele.</p></details>` : ''}</div>
    <div class="two" style="margin-bottom:12px"><div class="card" style="margin:0"><div class="lbl">Total já pago</div><div class="mid num">${brl(t.pago)}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="lbl">${Math.round(pct)}% de tudo</div></div>
     <div class="card" style="margin:0"><div class="lbl">Dívidas encerradas</div><div class="mid num">${q.length} <span class="lbl">de ${total}</span></div><div class="bar"><i style="width:${total ? q.length / total * 100 : 0}%"></i></div><div class="lbl">${total - q.length} em aberto</div></div></div>
@@ -539,7 +550,7 @@ function render() {
   if (view === 'avisos') { corteAv = D.lido[me] || 0; if (naoLidos()) { D.lido[me] = Date.now(); save(); } }
   const tela = {dividas: () => sub2 === 'progresso' ? telaProgresso() : telaDividas(), calendario: telaCalendario, lembretes: telaLembretes, orcamento: telaOrcamento, checkin: telaCuidado, avisos: telaAvisos}[view]();
   $('#app').innerHTML = nmH(`<main class="wrap">${tela}</main>
-   ${edita() ? `<button class="aperto" data-act="aperto">Estou apertada</button>${view === 'dividas' && sub2 === 'painel' ? '<button class="add" data-act="nova" aria-label="Adicionar dívida">+</button>' : ''}` : ''}${view === 'lembretes' ? `<button class="add ${edita() ? '' : 'solo'}" data-act="novo-lb" aria-label="Novo lembrete">+</button>` : ''}
+   ${eu() ? `<button class="aperto" data-act="aperto">Estou apertada</button>` : ''}${edita() ? `${view === 'dividas' && sub2 === 'painel' ? '<button class="add" data-act="nova" aria-label="Adicionar dívida">+</button>' : ''}` : ''}${view === 'lembretes' ? `<button class="add ${edita() ? '' : 'solo'}" data-act="novo-lb" aria-label="Novo lembrete">+</button>` : ''}
    <nav>${NAV.map(([k, l, s]) => `<button data-v="${k}" aria-current="${view === k ? 'page' : 'false'}"><svg viewBox="0 0 24 24">${s}</svg>${l}${k === 'checkin' && (pendenteCk() || pendTrat()) ? '<span class="badge dot" aria-label="check-in pendente"></span>' : ''}${k === 'lembretes' && pendentesLb().length ? `<span class="badge">${pendentesLb().length}</span>` : ''}</button>`).join('')}</nav>`);
 }
 
@@ -576,7 +587,7 @@ function novaDivida() {
   ND = {tipo: 'agiota', modelo: 'parcelas', freq: 'mensal'};
   const seg = (id, opts, v) => `<div class="seg" id="${id}">${opts.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}">${l}</button>`).join('')}</div>`;
   const pinta = () => {
-    abrir(topo('Nova dívida') + `<p class="lbl">Registrar é um passo de honestidade. A ⟨B⟩ vai ver um aviso.</p><form id="nf">
+    abrir(topo('Nova dívida') + `<p class="lbl">Registrar é um passo de honestidade. A ${NOMES[me === 'ed' ? 'ac' : 'ed']} vai ver um aviso.</p><form id="nf">
      <label for="nc">Com quem</label><input id="nc" maxlength="40" required value="${esc(ND.credor || '')}">
      <label>Tipo</label>${seg('ntipo', [['agiota', 'Agiota'], ['app', 'Aplicativo'], ['conhecido', 'Conhecido']], ND.tipo)}
      <label>Como se paga</label>${seg('nmod', [['parcelas', 'Parcelas'], ['juros', 'Juros mensais'], ['definir', 'A combinar']], ND.modelo)}
@@ -586,6 +597,7 @@ function novaDivida() {
      : `<label for="ncap">Capital (R$)</label><input id="ncap" inputmode="decimal" required>
        ${ND.modelo === 'juros' ? `<div class="two"><div><label for="nj">Juros por mês (R$)</label><input id="nj" inputmode="decimal" required></div><div><label for="ndia">Todo dia</label><input id="ndia" type="number" min="1" max="31" value="10" required></div></div>` : ''}`}
      <label for="nobs">Observação (opcional)</label><input id="nobs" maxlength="200">
+     <label class="it2" style="margin-top:12px"><input type="checkbox" id="nant"> <span>Já existia antes (não é um empréstimo novo)</span></label>
      <div class="acts"><button class="btn pri">Registrar dívida</button></div></form>`);
     const keep = () => { ND.credor = $('#nc').value; };
     $('#ntipo').onclick = e => { const b = e.target.closest('button'); if (b) { keep(); ND.tipo = b.dataset.v; pinta(); } };
@@ -603,8 +615,8 @@ function novaDivida() {
         dv = {id: uid(), credor, tipo: ND.tipo, modelo: ND.modelo, capital: cap, parcelas: [], nota, criadaEm: Date.now()};
         if (ND.modelo === 'juros') Object.assign(dv, {jurosMes: parseBRL($('#nj').value), diaJuros: Math.max(1, Math.min(31, +$('#ndia').value || 1)), inicioJuros: todayISO().slice(0, 8) + '01', jurosPagos: {}});
       }
-      D.dividas.push(dv);
-      evento('nova-divida', `A ⟨A⟩ registrou uma dívida nova: ${credor} (${TIPOS[dv.tipo]}), ${brl(original(dv))}. Ela escolheu contar — isso é coragem.`);
+      dv.por = me; if ($('#nant').checked) dv.inicial = true; D.dividas.push(dv);
+      evento('nova-divida', `A ${NOMES[me]} registrou uma dívida ${dv.inicial ? 'que já existia' : 'nova'}: ${credor} (${TIPOS[dv.tipo]}), ${brl(original(dv))}.${eu() && !dv.inicial ? ' Ela escolheu contar — isso é coragem.' : ''}`);
       save(); fechar(); render(); toast('Dívida registrada. Obrigada por manter tudo às claras.');
     };
   };
@@ -626,7 +638,7 @@ function aperto() {
     const b = e.target.closest('#ac button'); if (b) { const n = $('#an').value; contou = b.dataset.v === '1'; pinta(); $('#an').value = n; return; }
     if (e.target.closest('[data-act=reg-aperto]') && contou !== null) {
       const nota = $('#an').value.trim(), at = Date.now();
-      D.apertos.unshift({at, contou, nota});
+      D.apertos.unshift({id: uid(), at, contou, nota});
       evento('aperto', `A ⟨A⟩ apertou “Estou apertada” e começou uma pausa de 48 horas. ${contou ? 'Ela já tinha contado para alguém.' : 'Ela ainda não tinha contado para ninguém — talvez seja um bom momento para uma mensagem de apoio.'}`);
       save(); $('#sheetBody').onclick = null; fechar(); render(); toast('Pausa registrada. Você fez uma coisa importante agora.');
     }
@@ -637,16 +649,17 @@ function menu() {
   abrir(topo('Mais opções') + `<p class="lbl">Os dados ficam só neste aparelho. Façam backups de vez em quando.</p>
    <div style="display:grid;gap:8px">
    <button class="btn wide" data-act="pdf">Gerar PDF (imprimir / salvar)</button>
-   ${edita() ? `<button class="btn wide" data-act="exportar">Exportar backup (JSON)</button>
+   ${eu() ? `<button class="btn wide" data-act="exportar">Exportar backup (JSON)</button>
    <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept="application/json,.json" class="hide">
    <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button>
    <button class="btn wide" data-act="contas">Importar contas</button><input type="file" id="cts" accept="application/json,.json" class="hide"><input type="file" id="lst" accept="application/json,.json" class="hide">` : ''}
-   ${edita() ? `<button class="btn wide" data-act="pacote">Enviar para a ⟨B⟩ (atualizar o celular dela)</button>` : D.modo === 'ac' ? `<button class="btn wide" data-act="atualizar">Atualizar com pacote novo</button><input type="file" id="pac2" accept="application/json,.json" class="hide">` : ''}
+   <div class="card" style="margin:4px 0"><h2>Juntar os dois celulares</h2><p class="lbl" style="margin:0 0 10px">Quem mexer manda o arquivo; quem recebe abre. As mudanças das duas se juntam.</p>
+    <div style="display:grid;gap:8px"><button class="btn pri wide" data-act="pacote">Enviar para a ${NOMES[outra()]}</button><button class="btn wide" data-act="atualizar">Receber da ${NOMES[outra()]}</button><input type="file" id="pac2" accept="application/json,.json" class="hide"></div></div>
    ${'Notification' in window ? `<button class="btn wide" data-act="notif">${Notification.permission === 'granted' ? 'Avisos do celular ativados' : 'Ativar avisos no celular'}</button>` : ''}
    <button class="btn wide ghost" data-act="sair">Sair (${NOMES[me]})</button></div>`);
   const pac2 = $('#pac2'); if (pac2) pac2.onchange = async () => { const f = pac2.files[0]; if (!f) return;
-    try { const x = JSON.parse(await f.text()); if (!x || x.tipo !== 'juntas-pacote') throw 0; if (D.geradoEm && x.geradoEm < D.geradoEm) { toast('Esse pacote é mais antigo que o que já está aqui.'); return; } receberPacote(x); fechar(); render(); toast('Atualizado com os dados de ' + br(iso(new Date(x.geradoEm)))); }
-    catch (e) { toast('Esse arquivo não é um pacote do Juntas.'); } };
+    try { const x = JSON.parse(await f.text()); receberPacote(x); fechar(); render(); toast(`Pronto: o que a ${NOMES[x.de || 'ed']} mandou em ${br(iso(new Date(x.geradoEm)))} está junto com o daqui.`); }
+    catch (e) { toast(e === 'mesmo' ? 'Esse arquivo saiu deste mesmo celular. Abra o que veio da outra.' : 'Esse arquivo não é do Juntas.'); } };
   const cts = $('#cts'); if (cts) cts.onchange = async () => {
     const f = cts.files[0]; if (!f) return;
     try { const x = JSON.parse(await f.text()); if (!x || x.tipo !== 'juntas-contas' || !Array.isArray(x.fixas)) throw 0;
@@ -674,25 +687,39 @@ function exportar() {
   a.href = URL.createObjectURL(blob); a.download = 'juntas-backup-' + todayISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('Backup salvo nos downloads');
 }
-/* ---------- pacote para quem acompanha: só o que ela pode ver, sem a senha de quem edita ---------- */
+/* ---------- juntar os dois celulares por arquivo (sem nuvem) ---------- */
+const papel = () => D.modo === 'ac' ? 'ac' : 'ed', outra = () => papel() === 'ed' ? 'ac' : 'ed';
 function pacote() {
-  const sh = D.tratamento.compartilhar, agoraTs = agora();
-  const cons = sh === 'nada' ? [] : D.tratamento.consultas.filter(c => c.status === 'fui' || (sh === 'datas' && c.status === 'marcada' && quando(c) > agoraTs))
-    .map(c => sh === 'datas' ? {id: c.id, tipo: c.tipo, date: c.date, hora: c.hora || '', status: c.status} : {id: c.id, tipo: c.tipo, date: c.date, status: 'fui'});
-  const P = {tipo: 'juntas-pacote', versao: 1, geradoEm: Date.now(), modo: 'ac', nomes: D.nomes, usuarios: {ac: D.usuarios.ac}, criadoEm: D.criadoEm,
-    dividas: D.dividas, eventos: D.eventos, apertos: D.apertos, checkins: D.checkins, progresso: D.progresso,
-    orcamento: D.orcamento, pessoal: {semanal: 0, semanas: {}}, tratamento: {compartilhar: sh, consultas: cons},
-    lembretes: D.lembretes.filter(l => l.comp || l.dono === 'ac')};
-  fechar(); const nome = 'juntas-pacote-' + todayISO() + '.json', txt = JSON.stringify(P);
+  const base = {tipo: 'juntas-pacote', versao: 2, de: papel(), geradoEm: Date.now(), nomes: D.nomes, criadoEm: D.criadoEm,
+    dividas: D.dividas, orcamento: {rendas: D.orcamento.rendas, fixas: D.orcamento.fixas}, lembretes: D.lembretes.filter(l => l.comp), eventos: D.eventos, apagados: D.apagados};
+  if (papel() === 'ed') { // só o que a ⟨B⟩ pode ver; nunca a senha da ⟨A⟩, a quantia pessoal nem as faltas
+    const sh = D.tratamento.compartilhar, agoraTs = agora();
+    const cons = sh === 'nada' ? [] : D.tratamento.consultas.filter(c => c.status === 'fui' || (sh === 'datas' && c.status === 'marcada' && quando(c) > agoraTs))
+      .map(c => sh === 'datas' ? {id: c.id, tipo: c.tipo, date: c.date, hora: c.hora || '', status: c.status} : {id: c.id, tipo: c.tipo, date: c.date, status: 'fui'});
+    Object.assign(base, {usuarios: {ac: D.usuarios.ac}, apertos: D.apertos, checkins: D.checkins, progresso: D.progresso, tratamento: {compartilhar: sh, consultas: cons}});
+  }
+  fechar(); const nome = 'juntas-de-' + nmT(NOMES[papel()]).toLowerCase().replace(/[^a-z0-9]+/g, '') + '-' + todayISO() + '.json', txt = JSON.stringify(base);
   let file = null; try { file = new File([txt], nome, {type: 'application/json'}); } catch (e) {}
-  if (file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: 'Juntas'}).then(() => toast('Pacote enviado. No celular dela: ⋯ → Atualizar com pacote novo.')).catch(() => {}); return; }
+  const dica = `No celular da ${NOMES[outra()]}: ⋯ → Receber da ${NOMES[papel()]}.`;
+  if (file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: 'Juntas'}).then(() => toast('Enviado. ' + dica)).catch(() => {}); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Pacote salvo nos downloads. Mande para ela pelo WhatsApp.');
+  toast('Arquivo salvo nos downloads. Mande pelo WhatsApp. ' + dica);
 }
-function receberPacote(x) {
-  if (!x || x.tipo !== 'juntas-pacote' || !Array.isArray(x.dividas) || !x.usuarios || !x.usuarios.ac) throw 0;
-  const meus = D && D.modo === 'ac' ? D.lembretes.filter(l => l.dono === 'ac' && !x.lembretes.some(y => y.id === l.id)) : [], lido = D && D.lido ? D.lido.ac : 0;
-  D = x; delete D.tipo; D.lido = {ac: lido || 0}; migrar(); D.lembretes = [...(D.lembretes || []), ...meus]; save();
+function receberPacote(x) { // junta o que veio do outro celular com o que já está aqui: em cada item, vale a mudança mais recente
+  if (!x || x.tipo !== 'juntas-pacote' || !Array.isArray(x.dividas)) throw 0;
+  const de = x.de || 'ed';
+  if (!D) { if (de !== 'ed' || !x.usuarios || !x.usuarios.ac) throw 0; D = {versao: 1, modo: 'ac', nomes: x.nomes, usuarios: {ac: x.usuarios.ac}, dividas: [], eventos: [], apertos: [], lido: {}, criadoEm: x.criadoEm}; migrar(); }
+  if (de === papel()) throw 'mesmo';
+  const tomb = {...D.apagados}; for (const k in x.apagados || {}) tomb[k] = Math.max(tomb[k] || 0, x.apagados[k]);
+  const junta = (c, meus, deles) => { const m = new Map(meus.map(y => [y.id, y])); for (const y of deles || []) { const a = m.get(y.id); if (!a || (y.em || 0) > (a.em || 0)) m.set(y.id, y); } return [...m.values()].filter(y => !(tomb[c + ':' + y.id] > (y.em || 0))); };
+  D.dividas = junta('dividas', D.dividas, x.dividas);
+  D.orcamento.rendas = junta('rendas', D.orcamento.rendas, x.orcamento && x.orcamento.rendas);
+  D.orcamento.fixas = junta('fixas', D.orcamento.fixas, x.orcamento && x.orcamento.fixas);
+  D.lembretes = junta('lembretes', D.lembretes.filter(l => l.dono !== de || (x.lembretes || []).some(y => y.id === l.id)), x.lembretes);
+  D.eventos = junta('eventos', D.eventos, x.eventos).sort((a, b) => b.at - a.at).slice(0, 300);
+  const velho = Date.now() - 180 * 864e5; for (const k in tomb) if (tomb[k] < velho) delete tomb[k]; D.apagados = tomb;
+  if (de === 'ed') Object.assign(D, {nomes: x.nomes, usuarios: {ac: x.usuarios.ac}, apertos: x.apertos || [], checkins: x.checkins || [], progresso: x.progresso || {inicio: null}, tratamento: x.tratamento, pessoal: {semanal: 0, semanas: {}}, criadoEm: x.criadoEm});
+  migrar(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {}
 }
 function pdf() {
   const t = totais(), ab = todos().filter(i => !i.pago);
@@ -711,13 +738,13 @@ function pagar(ref) {
   if (dv.modelo === 'parcelas') {
     const p = dv.parcelas.find(x => x.id === r); if (!p) return; antes = {...p};
     p.pago = !p.pago; p.pagoEm = p.pago ? Date.now() : null;
-    if (p.pago) evento('pago', `A ⟨A⟩ marcou como paga: ${dv.credor}, ${brl(p.valor)} (vencimento ${br(p.date)}).${dv.parcelas.every(x => x.pago) ? ' Essa dívida foi quitada!' : ''}`);
+    if (p.pago) evento('pago', `A ${NOMES[me]} marcou como paga: ${dv.credor}, ${brl(p.valor)} (vencimento ${br(p.date)}).${dv.parcelas.every(x => x.pago) ? ' Essa dívida foi quitada!' : ''}`);
     save(); render(); if ($('#sheet').classList.contains('on')) detalhe(id);
     toast(p.pago ? (dv.parcelas.every(x => x.pago) ? `${dv.credor} quitada. Que conquista!` : 'Marcado como pago. Mais um passo.') : 'Pagamento desfeito', () => { Object.assign(p, antes); save(); render(); if ($('#sheet').classList.contains('on')) detalhe(id); });
   } else {
     const o = jurosOcorrencias(dv).find(x => x.k === r); if (!o) return;
     if (dv.jurosPagos[r]) { antes = dv.jurosPagos[r]; delete dv.jurosPagos[r]; }
-    else { dv.jurosPagos[r] = {k: r, valor: o.valor, pagoEm: Date.now()}; evento('pago', `A ⟨A⟩ pagou os juros de ${dv.credor}: ${brl(o.valor)} (${br(o.date)}).`); }
+    else { dv.jurosPagos[r] = {k: r, valor: o.valor, pagoEm: Date.now()}; evento('pago', `A ${NOMES[me]} pagou os juros de ${dv.credor}: ${brl(o.valor)} (${br(o.date)}).`); }
     save(); render(); if ($('#sheet').classList.contains('on')) detalhe(id);
     toast(dv.jurosPagos[r] ? 'Juros marcados como pagos.' : 'Pagamento desfeito', () => { if (antes) dv.jurosPagos[r] = antes; else delete dv.jurosPagos[r]; save(); render(); if ($('#sheet').classList.contains('on')) detalhe(id); });
   }
@@ -750,13 +777,13 @@ document.addEventListener('click', e => {
   const sb2 = t.closest('[data-sub2]'); if (sb2) { sub2 = sb2.dataset.sub2; render(); return; }
   const sb = t.closest('[data-sub]'); if (sb) { sub = sb.dataset.sub; render(); return; }
   const tt = t.closest('#ttipo button'); if (tt && NT) { NT.tipo = tt.dataset.v; t.closest('#ttipo').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === tt)); return; }
-  const tsh = t.closest('#tshare button'); if (tsh && edita()) { D.tratamento.compartilhar = tsh.dataset.v; save(); render(); toast('Preferência salva'); return; }
-  const tr = t.closest('[data-tr]'); if (tr && edita()) { marcarTrat(tr.dataset.tr); return; }
-  const trx = t.closest('[data-trx]'); if (trx && edita()) { editarTrat(trx.dataset.trx); return; }
+  const tsh = t.closest('#tshare button'); if (tsh && eu()) { D.tratamento.compartilhar = tsh.dataset.v; save(); render(); toast('Preferência salva'); return; }
+  const tr = t.closest('[data-tr]'); if (tr && eu()) { marcarTrat(tr.dataset.tr); return; }
+  const trx = t.closest('[data-trx]'); if (trx && eu()) { editarTrat(trx.dataset.trx); return; }
   const ms = t.closest('[data-mes]'); if (ms) { mes = addMonths(mes + '-01', +ms.dataset.mes).slice(0, 7); render(); return; }
   const fk = t.closest('[data-fxok]'); if (fk && edita()) { const x = D.orcamento.fixas.find(y => y.id === fk.dataset.fxok); if (!x) return; x.pagos ||= {}; const era = x.pagos[mes]; if (era) delete x.pagos[mes]; else x.pagos[mes] = Date.now(); save(); render(); toast(era ? x.nome + ': desmarcada' : x.nome + ': paga. Mais uma!', () => { if (era) x.pagos[mes] = era; else delete x.pagos[mes]; save(); render(); }); return; }
   const oi = t.closest('[data-oi]'); if (oi && edita()) { itemOrc(oi.dataset.oi); return; }
-  const sm = t.closest('[data-sem]'); if (sm && edita()) { semanaSheet(sm.dataset.sem); return; }
+  const sm = t.closest('[data-sem]'); if (sm && eu()) { semanaSheet(sm.dataset.sem); return; }
   const f = t.closest('[data-f]'); if (f) { filtro = f.dataset.f; render(); return; }
   const p = t.closest('[data-pay]'); if (p) { if (edita()) pagar(p.dataset.pay); return; }
   const a = t.closest('[data-act]');
@@ -777,11 +804,11 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-d],[data-oi],[data-sem],[data-trx],[data-lb]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-add]'); if (f && edita()) { e.preventDefault(); const v = parseBRL(f.v.value); if (v <= 0) return f.v.focus(); D.orcamento[f.dataset.add].push({id: uid(), nome: f.n.value.trim(), valor: v}); save(); render(); toast('Adicionado'); return; }
-  if (e.target.id === 'tf' && edita()) { e.preventDefault(); const d0 = $('#tdt').value, n = +$('#trep').value || 1; if (!d0) return;
+  if (e.target.id === 'tf' && eu()) { e.preventDefault(); const d0 = $('#tdt').value, n = +$('#trep').value || 1; if (!d0) return;
     for (let i = 0; i < n; i++) D.tratamento.consultas.push({id: uid(), tipo: NT.tipo, date: addDays(d0, 7 * i), hora: $('#thr').value || '', status: 'marcada'});
     save(); render(); toast(n > 1 ? n + ' consultas marcadas' : 'Consulta marcada'); return; }
-  if (e.target.id === 'pf' && edita()) { e.preventDefault(); const v = $('#pdi').value; if (v && v <= todayISO()) { D.progresso.inicio = v; save(); render(); toast('Data ajustada'); } return; }
-  if (e.target.id === 'qs' && edita()) { e.preventDefault(); D.pessoal.semanal = parseBRL($('#qsv').value); save(); render(); toast('Quantia semanal salva'); }
+  if (e.target.id === 'pf' && eu()) { e.preventDefault(); const v = $('#pdi').value; if (v && v <= todayISO()) { D.progresso.inicio = v; save(); render(); toast('Data ajustada'); } return; }
+  if (e.target.id === 'qs' && eu()) { e.preventDefault(); D.pessoal.semanal = parseBRL($('#qsv').value); save(); render(); toast('Quantia semanal salva'); }
 });
 window.addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });
 
