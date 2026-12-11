@@ -115,8 +115,8 @@ function telaLogin(primeira) {
      <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>`}
    <div class="err" id="err"></div>
    <button class="btn pri wide">${primeira ? 'Criar e começar' : 'Entrar'}</button></form>
-   ${primeira ? `<div class="pac"><p class="lbl">O Juntas já está no celular da outra pessoa? Abra o arquivo que ela mandou (⋯ → Enviar).</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><input type="file" id="pac" accept=".txt,.json,text/plain,application/json" class="hide"></div>` : ''}</div></div>`);
-  if (primeira) { $('#abrirpac').onclick = () => $('#pac').click(); $('#pac').onchange = async () => { const f = $('#pac').files[0]; if (!f) return; try { D = null; receberPacote(JSON.parse(await f.text())); telaLogin(false); $('#pw').focus(); } catch (e) { $('#err').textContent = 'Esse arquivo não é o que veio da outra pessoa. Peça para ela gerar de novo em ⋯ → Enviar.'; } }; }
+   ${primeira ? `<div class="pac"><p class="lbl">O Juntas já está no celular da outra pessoa? Abra o arquivo que ela mandou (⋯ → Enviar).</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><button type="button" class="btn wide ghost" style="margin-top:8px" data-act="colar">Colar texto recebido</button><input type="file" id="pac" accept=".txt,.json,text/plain,application/json" class="hide"></div>` : ''}</div></div>`);
+  if (primeira) { $('#abrirpac').onclick = () => $('#pac').click(); $('#pac').onchange = async () => { const f = $('#pac').files[0]; if (!f) return; try { D = null; receberPacote(lerTexto(await f.text())); telaLogin(false); $('#pw').focus(); } catch (e) { $('#err').textContent = 'Esse arquivo não é o que veio da outra pessoa. Peça para ela gerar de novo em ⋯ → Enviar.'; } }; }
   if (D && D.modo === 'ac') quem = 'ac';
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quem = b.dataset.q; telaLogin(false); $('#pw').focus(); });
   $('#lf').onsubmit = async e => {
@@ -654,11 +654,12 @@ function menu() {
    <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button>
    <button class="btn wide" data-act="contas">Importar contas</button><input type="file" id="cts" accept=".txt,.json,text/plain,application/json" class="hide"><input type="file" id="lst" accept=".txt,.json,text/plain,application/json" class="hide">` : ''}
    <div class="card" style="margin:4px 0"><h2>Juntar os dois celulares</h2><p class="lbl" style="margin:0 0 10px">Quem mexer manda o arquivo; quem recebe abre. As mudanças das duas se juntam.</p>
-    <div style="display:grid;gap:8px"><button class="btn pri wide" data-act="pacote">Enviar para a ${NOMES[outra()]}</button><button class="btn wide" data-act="atualizar">Receber da ${NOMES[outra()]}</button><input type="file" id="pac2" accept=".txt,.json,text/plain,application/json" class="hide"></div></div>
+    <div style="display:grid;gap:8px"><button class="btn pri wide" data-act="pacote">Enviar para a ${NOMES[outra()]}</button><button class="btn wide" data-act="atualizar">Receber da ${NOMES[outra()]} (arquivo)</button>
+     <p class="lbl" style="margin:6px 0 0">O arquivo não foi? Use texto:</p><div class="two" style="gap:8px"><button class="btn" data-act="copiar">Copiar para enviar</button><button class="btn" data-act="colar">Colar texto recebido</button></div><input type="file" id="pac2" accept=".txt,.json,text/plain,application/json" class="hide"></div></div>
    ${'Notification' in window ? `<button class="btn wide" data-act="notif">${Notification.permission === 'granted' ? 'Avisos do celular ativados' : 'Ativar avisos no celular'}</button>` : ''}
    <button class="btn wide ghost" data-act="sair">Sair (${NOMES[me]})</button></div>`);
   const pac2 = $('#pac2'); if (pac2) pac2.onchange = async () => { const f = pac2.files[0]; if (!f) return;
-    try { const x = JSON.parse(await f.text()); receberPacote(x); fechar(); render(); toast(`Pronto: o que a ${NOMES[x.de || 'ed']} mandou em ${br(iso(new Date(x.geradoEm)))} está junto com o daqui.`); }
+    try { const x = lerTexto(await f.text()); receberPacote(x); fechar(); render(); toast(`Pronto: o que a ${NOMES[x.de || 'ed']} mandou em ${br(iso(new Date(x.geradoEm)))} está junto com o daqui.`); }
     catch (e) { toast(e === 'mesmo' ? 'Esse arquivo saiu deste mesmo celular. Abra o que veio da outra.' : 'Esse arquivo não é do Juntas.'); } };
   const cts = $('#cts'); if (cts) cts.onchange = async () => {
     const f = cts.files[0]; if (!f) return;
@@ -689,7 +690,7 @@ function exportar() {
 }
 /* ---------- juntar os dois celulares por arquivo (sem nuvem) ---------- */
 const papel = () => D.modo === 'ac' ? 'ac' : 'ed', outra = () => papel() === 'ed' ? 'ac' : 'ed';
-function pacote() {
+function pacote(comoTexto) {
   const base = {tipo: 'juntas-pacote', versao: 2, de: papel(), geradoEm: Date.now(), nomes: D.nomes, criadoEm: D.criadoEm,
     dividas: D.dividas, orcamento: {rendas: D.orcamento.rendas, fixas: D.orcamento.fixas}, lembretes: D.lembretes.filter(l => l.comp), eventos: D.eventos, apagados: D.apagados};
   if (papel() === 'ed') { // só o que a ⟨B⟩ pode ver; nunca a senha da ⟨A⟩, a quantia pessoal nem as faltas
@@ -698,6 +699,7 @@ function pacote() {
       .map(c => sh === 'datas' ? {id: c.id, tipo: c.tipo, date: c.date, hora: c.hora || '', status: c.status} : {id: c.id, tipo: c.tipo, date: c.date, status: 'fui'});
     Object.assign(base, {usuarios: {ac: D.usuarios.ac}, apertos: D.apertos, checkins: D.checkins, progresso: D.progresso, tratamento: {compartilhar: sh, consultas: cons}});
   }
+  if (comoTexto) return copiarTexto(JSON.stringify(base));
   fechar(); const nome = 'juntas-de-' + nmT(NOMES[papel()]).toLowerCase().replace(/[^a-z0-9]+/g, '') + '-' + todayISO() + '.txt', txt = JSON.stringify(base);
   let file = null; try { file = new File([txt], nome, {type: 'text/plain'}); } catch (e) {}
   const dica = `No celular da ${NOMES[outra()]}: ⋯ → Receber da ${NOMES[papel()]}.`;
@@ -708,6 +710,23 @@ function pacote() {
   let pode = false; try { pode = !!(file && navigator.canShare && navigator.canShare({files: [file]})); } catch (e) {}
   if (pode) { navigator.share({files: [file], title: 'Juntas'}).then(() => toast('Enviado. ' + dica)).catch(e => { if (!e || e.name !== 'AbortError') baixar(); }); return; }
   baixar();
+}
+const lerTexto = t => { const a = String(t).indexOf('{'), b = String(t).lastIndexOf('}'); if (a < 0 || b < a) throw 0; return JSON.parse(String(t).slice(a, b + 1)); };
+function copiarTexto(txt) { // caminho sem arquivo: copia, cola no WhatsApp, e a outra cola no Juntas dela
+  const msg = 'Juntas: dados para juntar os celulares (não precisa ler). ' + txt, o = NOMES[outra()], eu2 = NOMES[papel()];
+  const passo = `<ol class="lbl" style="padding-left:20px;margin:8px 0"><li>No WhatsApp, abra a conversa com a ${o}, <b>toque e segure</b> no campo de mensagem, toque em <b>Colar</b> e envie.</li><li>No celular da ${o}: toque e segure na mensagem → <b>Copiar</b>.</li><li>No Juntas dela: ⋯ → <b>Colar texto recebido</b> → Colar → Juntar.</li></ol>`;
+  const manual = () => { abrir(topo('Copie o texto') + `<p class="lbl">Toque e segure no texto abaixo → <b>Selecionar tudo</b> → <b>Copiar</b>.</p><textarea id="cpt" readonly rows="6" style="width:100%;font-size:12px">${esc(msg)}</textarea>${passo}<div class="acts"><button class="btn pri" data-act="fechar">Pronto</button></div>`); const t = $('#cpt'); t.focus(); t.select(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg).then(() => abrir(topo('Copiado ✓') + `<p>Os dados foram copiados.</p>${passo}<div class="acts"><button class="btn pri" data-act="fechar">Entendi</button></div>`)).catch(manual);
+  else manual();
+}
+function colar(primeiraVez) {
+  abrir(topo('Colar texto recebido') + `<p class="lbl">Copie a mensagem que começa com <b>“Juntas: dados…”</b> no WhatsApp (toque e segure → Copiar). Depois toque e segure no campo abaixo → <b>Colar</b>.</p>
+   <textarea id="colt" rows="6" style="width:100%;font-size:12px" placeholder="Cole aqui"></textarea><div class="err" id="colerr"></div><div class="acts"><button class="btn pri" id="colok">Juntar</button></div>`);
+  $('#colok').onclick = () => {
+    let x; try { x = lerTexto($('#colt').value); } catch (e) { $('#colerr').textContent = 'Não reconheci esse texto. Confira se copiou a mensagem inteira.'; return; }
+    try { if (primeiraVez) D = null; receberPacote(x); } catch (e) { if (primeiraVez) D = null; $('#colerr').textContent = e === 'mesmo' ? 'Esse texto saiu deste mesmo celular. Cole o que veio da outra.' : primeiraVez ? 'Esse texto precisa ter vindo do celular da primeira pessoa (⋯ → Enviar).' : 'Não reconheci esse texto.'; return; }
+    fechar(); if (primeiraVez) { telaLogin(false); $('#pw').focus(); toast('Dados recebidos. Agora é só entrar.'); } else { render(); toast(`Pronto: o que a ${NOMES[x.de || 'ed']} mandou está junto com o daqui.`); }
+  };
 }
 function receberPacote(x) { // junta o que veio do outro celular com o que já está aqui: em cada item, vale a mudança mais recente
   if (!x || x.tipo !== 'juntas-pacote' || !Array.isArray(x.dividas)) throw 0;
@@ -795,7 +814,7 @@ document.addEventListener('click', e => {
     const act = a.dataset.act;
     if (act === 'fechar') fechar(); else if (act === 'menu') menu(); else if (act === 'aperto') aperto(); else if (act === 'nova') novaDivida(); else if (act === 'novo-lb') formLb(null);
     else if (act === 'sair') sair(); else if (act === 'salvar-ck' && CK && CK.contou && CK.emprestimo !== null) salvarCk(); else if (act === 'editar-ck') { const c = ckDe(segundaDe(todayISO())); CK = {contou: c.contou, emprestimo: c.emprestimo, humor: c.humor}; render(); } else if (act === 'exportar') exportar(); else if (act === 'importar') $('#imp').click(); else if (act === 'lista') $('#lst').click(); else if (act === 'contas') $('#cts').click(); else if (act === 'pdf') pdf();
-    else if (act === 'pacote') pacote(); else if (act === 'atualizar') $('#pac2').click(); else if (act === 'notif') Notification.requestPermission().then(() => { menu(); lembretesSistema(); });
+    else if (act === 'pacote') pacote(); else if (act === 'copiar') pacote(true); else if (act === 'colar') colar(!me); else if (act === 'atualizar') $('#pac2').click(); else if (act === 'notif') Notification.requestPermission().then(() => { menu(); lembretesSistema(); });
     else if (act === 'apagar' && edita()) {
       const i = D.dividas.findIndex(d => d.id === a.dataset.id); if (i < 0) return; const [dv] = D.dividas.splice(i, 1);
       save(); fechar(); render(); toast(`${dv.credor} excluída`, () => { D.dividas.splice(i, 0, dv); save(); render(); });
