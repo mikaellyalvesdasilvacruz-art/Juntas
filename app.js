@@ -115,7 +115,7 @@ function telaLogin(primeira) {
      <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>`}
    <div class="err" id="err"></div>
    <button class="btn pri wide">${primeira ? 'Criar e começar' : 'Entrar'}</button></form>
-   ${primeira ? `<div class="pac"><p class="lbl">O Juntas já está no celular da outra pessoa? Abra o arquivo que ela mandou (⋯ → Enviar).</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><input type="file" id="pac" accept="application/json,.json" class="hide"></div>` : ''}</div></div>`);
+   ${primeira ? `<div class="pac"><p class="lbl">O Juntas já está no celular da outra pessoa? Abra o arquivo que ela mandou (⋯ → Enviar).</p><button type="button" class="btn wide" id="abrirpac">Abrir pacote recebido</button><input type="file" id="pac" accept=".txt,.json,text/plain,application/json" class="hide"></div>` : ''}</div></div>`);
   if (primeira) { $('#abrirpac').onclick = () => $('#pac').click(); $('#pac').onchange = async () => { const f = $('#pac').files[0]; if (!f) return; try { D = null; receberPacote(JSON.parse(await f.text())); telaLogin(false); $('#pw').focus(); } catch (e) { $('#err').textContent = 'Esse arquivo não é o que veio da outra pessoa. Peça para ela gerar de novo em ⋯ → Enviar.'; } }; }
   if (D && D.modo === 'ac') quem = 'ac';
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quem = b.dataset.q; telaLogin(false); $('#pw').focus(); });
@@ -136,7 +136,7 @@ function telaLogin(primeira) {
 function telaInicial() {
   $('#app').innerHTML = nmH(`<div class="login"><div class="box"><h1 class="hello">Senhas criadas</h1>
    <p class="sub">Agora, a lista de dívidas. Ela fica num arquivo separado, guardado só com vocês, para não ir junto com o site.</p>
-   <div style="display:grid;gap:10px;margin-top:18px"><button class="btn pri wide" id="carregar">Carregar lista inicial de dívidas</button><input type="file" id="ini" accept="application/json,.json" class="hide">
+   <div style="display:grid;gap:10px;margin-top:18px"><button class="btn pri wide" id="carregar">Carregar lista inicial de dívidas</button><input type="file" id="ini" accept=".txt,.json,text/plain,application/json" class="hide">
    <button class="btn wide" id="vazio">Começar sem dívidas cadastradas</button></div><div class="err" id="err"></div></div></div>`);
   $('#carregar').onclick = () => $('#ini').click();
   $('#ini').onchange = async () => {
@@ -650,11 +650,11 @@ function menu() {
    <div style="display:grid;gap:8px">
    <button class="btn wide" data-act="pdf">Gerar PDF (imprimir / salvar)</button>
    ${eu() ? `<button class="btn wide" data-act="exportar">Exportar backup (JSON)</button>
-   <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept="application/json,.json" class="hide">
+   <button class="btn wide" data-act="importar">Importar backup</button><input type="file" id="imp" accept=".txt,.json,text/plain,application/json" class="hide">
    <button class="btn wide" data-act="lista">Carregar lista inicial de dívidas</button>
-   <button class="btn wide" data-act="contas">Importar contas</button><input type="file" id="cts" accept="application/json,.json" class="hide"><input type="file" id="lst" accept="application/json,.json" class="hide">` : ''}
+   <button class="btn wide" data-act="contas">Importar contas</button><input type="file" id="cts" accept=".txt,.json,text/plain,application/json" class="hide"><input type="file" id="lst" accept=".txt,.json,text/plain,application/json" class="hide">` : ''}
    <div class="card" style="margin:4px 0"><h2>Juntar os dois celulares</h2><p class="lbl" style="margin:0 0 10px">Quem mexer manda o arquivo; quem recebe abre. As mudanças das duas se juntam.</p>
-    <div style="display:grid;gap:8px"><button class="btn pri wide" data-act="pacote">Enviar para a ${NOMES[outra()]}</button><button class="btn wide" data-act="atualizar">Receber da ${NOMES[outra()]}</button><input type="file" id="pac2" accept="application/json,.json" class="hide"></div></div>
+    <div style="display:grid;gap:8px"><button class="btn pri wide" data-act="pacote">Enviar para a ${NOMES[outra()]}</button><button class="btn wide" data-act="atualizar">Receber da ${NOMES[outra()]}</button><input type="file" id="pac2" accept=".txt,.json,text/plain,application/json" class="hide"></div></div>
    ${'Notification' in window ? `<button class="btn wide" data-act="notif">${Notification.permission === 'granted' ? 'Avisos do celular ativados' : 'Ativar avisos no celular'}</button>` : ''}
    <button class="btn wide ghost" data-act="sair">Sair (${NOMES[me]})</button></div>`);
   const pac2 = $('#pac2'); if (pac2) pac2.onchange = async () => { const f = pac2.files[0]; if (!f) return;
@@ -698,12 +698,16 @@ function pacote() {
       .map(c => sh === 'datas' ? {id: c.id, tipo: c.tipo, date: c.date, hora: c.hora || '', status: c.status} : {id: c.id, tipo: c.tipo, date: c.date, status: 'fui'});
     Object.assign(base, {usuarios: {ac: D.usuarios.ac}, apertos: D.apertos, checkins: D.checkins, progresso: D.progresso, tratamento: {compartilhar: sh, consultas: cons}});
   }
-  fechar(); const nome = 'juntas-de-' + nmT(NOMES[papel()]).toLowerCase().replace(/[^a-z0-9]+/g, '') + '-' + todayISO() + '.json', txt = JSON.stringify(base);
-  let file = null; try { file = new File([txt], nome, {type: 'application/json'}); } catch (e) {}
+  fechar(); const nome = 'juntas-de-' + nmT(NOMES[papel()]).toLowerCase().replace(/[^a-z0-9]+/g, '') + '-' + todayISO() + '.txt', txt = JSON.stringify(base);
+  let file = null; try { file = new File([txt], nome, {type: 'text/plain'}); } catch (e) {}
   const dica = `No celular da ${NOMES[outra()]}: ⋯ → Receber da ${NOMES[papel()]}.`;
-  if (file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: 'Juntas'}).then(() => toast('Enviado. ' + dica)).catch(() => {}); return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Arquivo salvo nos downloads. Mande pelo WhatsApp. ' + dica);
+  const baixar = () => { // plano B: salva em Downloads para mandar pelo WhatsApp como documento
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'text/plain'})); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    abrir(topo('Arquivo salvo') + `<p>O arquivo <b>${esc(nome)}</b> foi para a pasta <b>Downloads</b> do celular.</p><p class="lbl">No WhatsApp, abra a conversa com a ${NOMES[outra()]}, toque no clipe 📎 → <b>Documento</b> e escolha esse arquivo.</p><p class="lbl">${esc(dica)}</p><div class="acts"><button class="btn pri" data-act="fechar">Entendi</button></div>`);
+  };
+  let pode = false; try { pode = !!(file && navigator.canShare && navigator.canShare({files: [file]})); } catch (e) {}
+  if (pode) { navigator.share({files: [file], title: 'Juntas'}).then(() => toast('Enviado. ' + dica)).catch(e => { if (!e || e.name !== 'AbortError') baixar(); }); return; }
+  baixar();
 }
 function receberPacote(x) { // junta o que veio do outro celular com o que já está aqui: em cada item, vale a mudança mais recente
   if (!x || x.tipo !== 'juntas-pacote' || !Array.isArray(x.dividas)) throw 0;
