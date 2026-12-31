@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Malu</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#e9dcff">
+<meta name="robots" content="noindex">
 <meta name="claude:search" content="Jogo infantil em português chamado Malu, em que uma princesa confeiteira faz bolos para visitantes encantados. A criança conta ingredientes, resolve continhas, completa palavras e enfeita o bolo, além de um ateliê para colorir e desenhar, um bichinho para cuidar, quebra-cabeças brincadeiras de profissões e uma escolinha com letras, números, natureza, saúde e cores, e um estúdio de música para tocar e gravar. Visual colorido em tons de rosa e lilás, para celular.">
 <style>
 :root{--rosa:#e8508f;--lilas:#7b4bb3;--creme:#fff6ea;--texto:#3d2352;--verde:#2f9e6a}
@@ -682,6 +686,7 @@ $('#casa').onclick=inicio;
 $('#ouvir').onclick=falar;
 $('#som').onclick=()=>{dados.mudo=!dados.mudo;salvar();$('#som').textContent=dados.mudo?'🔇':'🔊'};
 inicio();
+try{if(location.protocol.startsWith('http'))navigator.serviceWorker?.register('sw.js').catch(()=>{})}catch(e){}
 </script>
 </body>
 </html>
